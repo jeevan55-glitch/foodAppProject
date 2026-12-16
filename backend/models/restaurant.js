@@ -26,7 +26,7 @@ const restaurantSchema = new mongoose.Schema({
     location:{
         type:{
             type:String,
-            enum:["point"],
+            enum:["Point"],
             required:true,
         },
         coordinates:{

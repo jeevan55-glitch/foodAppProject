@@ -1,25 +1,37 @@
+
 const express = require("express");
 const router = express.Router();
-const authController = require("../controllers/authController")
 
-router.post("/signup", authController.signup)
-router.post("/login", authController.login)
+const authController = require("../controllers/authController");
 
-module.exports = router;
+// OTP registration
+router.post("/send-otp", authController.sendPhoneOtp);
+router.post("/verify-otp", authController.verifyPhoneOtp);
+router.post("/signup", authController.signup);
 
-//update:
+// Login
+router.post("/login", authController.login);
+
+// Password management
 router.post("/forgetPassword", authController.forgotPassword);
 router.patch("/resetPassword/:token", authController.resetPassword);
 
-router.route("/logout").get(authController.logout);
+// Logout
+router.get("/logout", authController.logout);
 
-router.route("/me").get(authController.protect, authController.getUserProfile);
-router
-  .route("/password/update")
-  .put(authController.protect, authController.updatePassword);
-router
-  .route("/me/update")
-  .put(authController.protect, authController.updateProfile);
+// User profile
+router.get("/me", authController.protect, authController.getUserProfile);
 
+router.put(
+    "/password/update",
+    authController.protect,
+    authController.updatePassword
+);
+
+router.put(
+    "/me/update",
+    authController.protect,
+    authController.updateProfile
+);
 
 module.exports = router;

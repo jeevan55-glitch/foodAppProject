@@ -1,115 +1,164 @@
-import {createSlice} from "@reduxjs/toolkit"
 
-//create initialstate
-const initialState ={
-    user:null,
-    loading:false,
-    isAuthenticated:false,
-    error:null,
-    isUpdated:false,
-    message: null,
-    success:null
-}
+import { createSlice } from "@reduxjs/toolkit";
 
+const initialState = {
+    loading: false,
+    isAuthenticated: false,
+    user: null,
+    error: null,
+
+    // OTP registration state
+    otpSent: false,
+    otpVerified: false,
+    otpLoading: false
+};
 
 const userSlice = createSlice({
     name: "user",
     initialState,
-    reducers:{
-        //Login/register/load
-        loginRequest:(state) =>{
-            state.loading= true;
-            state.isAuthenticated= false
-        },
-        loginSuccess :(state,action) =>{
-            state.loading =false;
-            state.isAuthenticated =true
-            state.user = action.payload // store user data
-        },
-        loginFail: (state,action) =>{
-            state.loading =false;
-            state.isAuthenticated =false
-            state.user = null
-            state.error = action.payload
-        },
 
+    reducers: {
+        // Login and user loading
         userRequest: (state) => {
-    state.loading = true;
-},
+            state.loading = true;
+            state.error = null;
+        },
 
-userSuccess: (state, action) => {
+        userSuccess: (state, action) => {
+            state.loading = false;
+            state.isAuthenticated = true;
+            state.user = action.payload;
+            state.error = null;
+        },
+
+        userFail: (state, action) => {
+            state.loading = false;
+            state.error = action.payload;
+        },
+
+        // Registration success (does not log the user in)
+        registrationSuccess: (state) => {
+            state.loading = false;
+            state.error = null;
+        },
+
+        // Login failure
+        loginRequest: (state) => {
+            state.loading = true;
+            state.error = null;
+        },
+
+        loginSuccess: (state, action) => {
+            state.loading = false;
+            state.isAuthenticated = true;
+            state.user = action.payload;
+            state.error = null;
+        },
+
+        loginFail: (state, action) => {
+            state.loading = false;
+            state.isAuthenticated = false;
+            state.user = null;
+            state.error = action.payload;
+        },
+
+        // Load user
+        loadUserFail: (state, action) => {
+            state.loading = false;
+            state.isAuthenticated = false;
+            state.user = null;
+            state.error = action.payload;
+        },
+
+        // Profile update
+        updateProfileRequest: (state) => {
+            state.loading = true;
+        },
+
+       updateProfileSuccess: (state, action) => {
     state.loading = false;
-    state.isAuthenticated = true;
     state.user = action.payload;
+    state.error = null;
 },
 
-userFail: (state, action) => {
-    state.loading = false;
-    state.isAuthenticated = false;
-    state.user = null;
-    state.error = action.payload;
-},
-
-        //LOAD user fail
-        loadUserFail:(state,action) =>{
-            state.loading =false;
-            state.isAuthenticated =false
-            state.user = null,
-            state.error= action.payload
+        updateProfileFail: (state, action) => {
+            state.loading = false;
+            state.error = action.payload;
         },
 
-        //Logout
-        logoutSuccess: (state)=>{
-             state.loading =false;
-            state.isAuthenticated =false
-            state.user = null
+        // Logout
+        logoutSuccess: (state) => {
+            state.isAuthenticated = false;
+            state.user = null;
+            state.loading = false;
         },
 
-        //Logout fail
-        logoutFail:(state,action)=>{
-            state.error = action.payload
-        },
-        
-        //Update Profile/ password
-        updateRequest:(state) =>{
-            state.loading =true;
-        },
-        updateSuccess:(state,action) =>{
-            state.loading =false,
-            state.isUpdated= action.payload
-        },
-        updateFail:(state,action)=>{
-            state.loading =false,
-            state.error= action.payload
-        },
-        updateReset:(state)=>{
-            state.isUpdated=false;
+        logoutFail: (state, action) => {
+            state.error = action.payload;
         },
 
-        //clear Error
-        clearErrors:(state) =>{
-            state.error = null
+        // OTP
+        otpRequest: (state) => {
+            state.otpLoading = true;
+            state.error = null;
+        },
+
+        otpSentSuccess: (state) => {
+            state.otpLoading = false;
+            state.otpSent = true;
+            state.otpVerified = false;
+            state.error = null;
+        },
+
+        otpVerifiedSuccess: (state) => {
+            state.otpLoading = false;
+            state.otpVerified = true;
+            state.error = null;
+        },
+
+        otpFail: (state, action) => {
+            state.otpLoading = false;
+            state.error = action.payload;
+        },
+
+        otpReset: (state) => {
+            state.otpSent = false;
+            state.otpVerified = false;
+            state.otpLoading = false;
+        },
+
+        // Clear errors
+        clearErrors: (state) => {
+            state.error = null;
+        },
+
+        updateReset: (state) => {
+            state.loading = false;
         }
     }
-
-})
-
+});
 
 export const {
-    loginRequest,
-    loginSuccess,
-    loginFail,
     userRequest,
     userSuccess,
     userFail,
+    registrationSuccess,
+    loginRequest,
+    loginSuccess,
+    loginFail,
     loadUserFail,
+    updateProfileRequest,
+    updateProfileSuccess,
+    updateProfileFail,
     logoutSuccess,
     logoutFail,
-    updateRequest,
-    updateSuccess,
-    updateFail,
-    updateReset,
-    clearErrors
-} = userSlice.actions
+    otpRequest,
+    otpSentSuccess,
+    otpVerifiedSuccess,
+    otpFail,
+    otpReset,
+    clearErrors,
+    updateReset
+} = userSlice.actions;
 
-export default userSlice.reducer
+export default userSlice.reducer;

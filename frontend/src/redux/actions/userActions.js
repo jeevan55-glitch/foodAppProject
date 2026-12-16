@@ -1,80 +1,181 @@
-import api from "../../utils/api"
 
-import{
-    loginRequest,
-    loginSuccess,
-    loginFail,userRequest,
+import api from "../../api";
+
+import {
+    userRequest,
     userSuccess,
     userFail,
-    logoutFail,
+    registrationSuccess,
+    loginRequest,
+    loginSuccess,
+    loginFail,
+    loadUserFail,
+    updateProfileRequest,
+    updateProfileSuccess,
+    updateProfileFail,
     logoutSuccess,
-    updateFail,
-    updateRequest,
-    updateSuccess,
-    updateReset,
-    clearErrors
-} from "../slices/userSlice"
+    logoutFail,
+    otpRequest,
+    otpSentSuccess,
+    otpVerifiedSuccess,
+    otpFail
+} from "../slices/userSlice";
 
-//login
-export const login =(email,password)=> async(dispatch) =>{
-    try{
-        dispatch(loginRequest())
-        const { data } = await api.post("/v1/users/login", { email, password });
-        dispatch(loginSuccess(data.data.user))
-        }catch(error){
-            dispatch(loginFail("login failed"))
-        }
-}
+// LOGIN
+export const login = (email, password) => async (dispatch) => {
+    try {
+        dispatch(loginRequest());
 
-//signup
-export const register =(userData) => async(dispatch) =>{
-    try{
+        const { data } = await api.post("/v1/users/login", {
+            email,
+            password
+        });
+
+        dispatch(loginSuccess(data.data.user));
+
+        return { success: true };
+    } catch (error) {
+        const message =
+            error.response?.data?.message || "Login failed";
+
+        dispatch(loginFail(message));
+        return { success: false };
+    }
+};
+
+// REGISTER
+export const register = (userData) => async (dispatch) => {
+    try {
         dispatch(userRequest());
-        const{data} = await api.post("/v1/users/signup", userData,{
-            headers:
-            {"Content-Type": "application/json"}
-        })
-        dispatch(userSuccess(data.user));
 
-    }catch(error){
-        dispatch(userFail(error.response?.data?.message))
+        const { data } = await api.post(
+            "/v1/users/signup",
+            userData
+        );
+
+        dispatch(registrationSuccess());
+
+        return {
+            success: true,
+            data
+        };
+    } catch (error) {
+        const message =
+            error.response?.data?.message || "Registration failed";
+
+        dispatch(userFail(message));
+        return { success: false };
     }
-}
+};
 
-//load user
-export const loadUser =() => async(dispatch)=>{
-    try{
+// SEND PHONE OTP
+export const sendPhoneOtp = (payload) => async (dispatch) => {
+    try {
+        dispatch(otpRequest());
+
+        const { data } = await api.post(
+            "/v1/users/send-otp",
+            payload
+        );
+
+        dispatch(otpSentSuccess());
+
+        return {
+            success: true,
+            data
+        };
+    } catch (error) {
+        const message =
+            error.response?.data?.message || "Unable to send OTP";
+
+        dispatch(otpFail(message));
+        return { success: false };
+    }
+};
+
+// VERIFY PHONE OTP
+export const verifyPhoneOtp = (phoneNumber, otp) => async (dispatch) => {
+    try {
+        dispatch(otpRequest());
+
+        const { data } = await api.post(
+            "/v1/users/verify-otp",
+            { phoneNumber, otp }
+        );
+
+        dispatch(otpVerifiedSuccess());
+
+        return {
+            success: true,
+            data
+        };
+    } catch (error) {
+        const message =
+            error.response?.data?.message || "OTP verification failed";
+
+        dispatch(otpFail(message));
+        return { success: false };
+    }
+};
+
+// LOAD LOGGED-IN USER
+export const loadUser = () => async (dispatch) => {
+    try {
         dispatch(userRequest());
-        const {data} = await api.get("/v1/users/me")
-        console.log("loadUser response:", data);
-        dispatch(userSuccess(data.user || data.data.user))
-    }catch(error){
-    console.log(error.response);
-    dispatch(userFail(error.response?.data?.message))
-}
-}
 
-//update profile
-export const updateProfile =() => async(dispatch)=>{
-    try{
-        dispatch(updateRequest());
-        const {data} = await api.put("/v1/users/me/update", userData, {
-        headers:
-        {"Content-Type" : "multipart/form-data"}
-    })
+        const { data } = await api.get("/v1/users/me");
 
-        dispatch(updateSuccess(data.success))
-    }catch(error){
-        dispatch(updateFail(error.response?.data?.message))
+        dispatch(userSuccess(data.user || data.data?.user));
+    } catch (error) {
+        dispatch(loadUserFail(
+            error.response?.data?.message || "Unable to load user"
+        ));
     }
+};
+
+// UPDATE PROFILE
+export const updateProfile = (userData) => async (dispatch) => {
+    try {
+        dispatch(updateProfileRequest());
+
+        const { data } = await api.put(
+            "/v1/users/me/update",
+            userData,
+            {
+                headers: {
+                    "Content-Type": "multipart/form-data"
+                }
+            }
+        );
+
+      const updatedUser = data.user || data.data?.user;
+
+if (!updatedUser) {
+    throw new Error("Updated user was not returned by the server");
 }
 
-//logout
-export const logout =() => async(dispatch) =>{
-    try{
-        await api.get("/v1/users/logout")
-        dispatch(logoutSuccess())
-    }catch(error){
-        dispatch(logoutFail(error.response?.data?.message))
+dispatch(updateProfileSuccess(updatedUser));
+
+        return { success: true };
+    } catch (error) {
+        const message =
+            error.response?.data?.message || "Profile update failed";
+
+        dispatch(updateProfileFail(message));
+        return { success: false };
     }
-}
+};
+
+// LOGOUT
+export const logout = () => async (dispatch) => {
+    try {
+        await api.get("/v1/users/logout");
+        dispatch(logoutSuccess());
+        return { success: true };
+    } catch (error) {
+        dispatch(logoutFail(
+            error.response?.data?.message || "Logout failed"
+        ));
+        return { success: false };
+    }
+};
