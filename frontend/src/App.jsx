@@ -24,9 +24,13 @@ function App() {
 
 useEffect(() => {
   console.log("App mounted");
-  dispatch(loadUser());
-  dispatch(fetchCartItems());
-}, []);
+
+  dispatch(loadUser()).then((result) => {
+    if (result?.success) {
+      dispatch(fetchCartItems());
+    }
+  });
+}, [dispatch]);
 
   return (
     <>

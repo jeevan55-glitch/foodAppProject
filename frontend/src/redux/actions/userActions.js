@@ -124,13 +124,28 @@ export const loadUser = () => async (dispatch) => {
 
         const { data } = await api.get("/v1/users/me");
 
-        dispatch(userSuccess(data.user || data.data?.user));
+        const loggedInUser = data.user || data.data?.user;
+
+        if (!loggedInUser) {
+            throw new Error("User information was not returned");
+        }
+
+        dispatch(userSuccess(loggedInUser));
+
+        return {
+            success: true,
+            user: loggedInUser
+        };
+
     } catch (error) {
         dispatch(loadUserFail(
             error.response?.data?.message || "Unable to load user"
         ));
+
+        return { success: false };
     }
 };
+
 
 // UPDATE PROFILE
 export const updateProfile = (userData) => async (dispatch) => {
