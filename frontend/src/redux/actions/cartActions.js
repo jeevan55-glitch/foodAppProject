@@ -1,80 +1,140 @@
-import { asyncThunkCreator } from "@reduxjs/toolkit";
+
 import api from "../../utils/api";
+
 import {
     cartRequest,
     cartSuccess,
     cartFail,
     updateCartSuccess,
     removeCartSuccess,
-} from "../slices/cartSlice"
+} from "../slices/cartSlice";
 
-//fetch
-export const fetchCartItems =() => async(dispatch) =>{
-    try{
+// Fetch cart items
+export const fetchCartItems = () => async (dispatch, getState) => {
+    try {
+        const { isAuthenticated } = getState().user;
+
+        if (!isAuthenticated) {
+            dispatch(cartSuccess({ items: [], restaurant: null }));
+            return;
+        }
+
         dispatch(cartRequest());
-        const {data} = await api.get("/v1/eats/cart/get-cart");
-        console.log("CART API", data.data)
-        dispatch(cartSuccess(data.data));
-    }catch(error){
-        dispatch(cartFail(error.response?.data?.message));
 
+        const { data } = await api.get("/v1/eats/cart/get-cart");
+
+        const cart = data.data || data.cart;
+
+        dispatch(cartSuccess({
+            items: cart?.items || [],
+            restaurant: cart?.restaurant || null
+        }));
+    } catch (error) {
+        if (error.response?.status === 404) {
+            dispatch(cartSuccess({ items: [], restaurant: null }));
+            return;
+        }
+
+        dispatch(cartFail(
+            error.response?.data?.message || "Unable to load cart"
+        ));
     }
 };
 
-//add cart items
-export const addItemToCart =(foodItemId, restaurantId, quantity)=> async(dispatch,getState)=>{
-    try{
-        dispatch(cartRequest());
+// Add cart item
+export const addItemToCart =
+    (foodItemId, restaurantId, quantity) =>
+    async (dispatch, getState) => {
+        try {
+            dispatch(cartRequest());
 
-    const{user} = getState().user;
-    const {data} = await api.post("/v1/eats/cart/add-to-cart",{
-        userId:user._id,
-        foodItemId,
-        restaurantId,
-        quantity
-    })
+            const { user } = getState().user;
 
-    dispatch(cartSuccess(data.cart))
-    }catch(error){
-        dispatch(cartFail(error.response?.data?.message))
-    }
-}
+            if (!user?._id) {
+                dispatch(cartFail("Please log in to add items to your cart"));
+                return;
+            }
 
-//update cart quantity
+            const { data } = await api.post(
+                "/v1/eats/cart/add-to-cart",
+                { userId: user._id, foodItemId, restaurantId, quantity }
+            );
 
-export const updateCartQuantity =(foodItemId, quantity)=> async(dispatch,getState)=>{
-    try{
-    
-    const{user} = getState().user;
-    const {data} = await api.post("/v1/eats/cart/update-cart-item",{
-        userId:user._id,
-        foodItemId,
-        quantity
-    })
+            const cart = data.cart || data.data;
 
-    dispatch(updateCartSuccess(data.cart))
-    }catch(error){
-        dispatch(cartFail(error.response?.data?.message))
-    }
-}
+            dispatch(cartSuccess({
+                items: cart?.items || [],
+                restaurant: cart?.restaurant || null
+            }));
+        } catch (error) {
+            dispatch(cartFail(
+                error.response?.data?.message || "Unable to add item"
+            ));
+        }
+    };
 
+// Update cart quantity
+export const updateCartQuantity =
+    (foodItemId, quantity) =>
+    async (dispatch, getState) => {
+        try {
+            dispatch(cartRequest());
 
-//remove item from cart
+            const { user } = getState().user;
 
-export const removeItemFromCart =(foodItemId)=> async(dispatch,getState)=>{
-    try{
+            if (!user?._id) {
+                dispatch(cartFail("Please log in first"));
+                return;
+            }
 
-    
-    const{user} = getState().user;
-    const {data} = await api.delete("/v1/eats/cart/delete-cart-item",{
-        data:{
-        userId:user._id,
-        foodItemId
-    }
-    })
+            const { data } = await api.post(
+                "/v1/eats/cart/update-cart-item",
+                { userId: user._id, foodItemId, quantity }
+            );
 
-    dispatch(cartSuccess(data.cart))
-    }catch(error){
-        dispatch(cartFail(error.response?.data?.message))
-    }
-}
+            const cart = data.cart || data.data;
+
+            dispatch(cartSuccess({
+                items: cart?.items || [],
+                restaurant: cart?.restaurant || null
+            }));
+        } catch (error) {
+            dispatch(cartFail(
+                error.response?.data?.message || "Unable to update cart"
+            ));
+        }
+    };
+
+// Remove cart item
+export const removeItemFromCart =
+    (foodItemId) =>
+    async (dispatch, getState) => {
+        try {
+            dispatch(cartRequest());
+
+            const { user } = getState().user;
+
+            if (!user?._id) {
+                dispatch(cartFail("Please log in first"));
+                return;
+            }
+
+            const { data } = await api.delete(
+                "/v1/eats/cart/delete-cart-item",
+                {
+                    data: { userId: user._id, foodItemId }
+                }
+            );
+
+            const cart = data.cart || data.data;
+
+            dispatch(cartSuccess({
+                items: cart?.items || [],
+                restaurant: cart?.restaurant || null
+            }));
+        } catch (error) {
+            dispatch(cartFail(
+                error.response?.data?.message || "Unable to remove item"
+            ));
+        }
+    };
