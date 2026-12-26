@@ -16,7 +16,9 @@ const hashOtp = (otp) =>
     crypto.createHash("sha256").update(otp).digest("hex");
 
 
-// Send Phone OTP
+// ==========================================
+// SEND PHONE OTP
+// ==========================================
 exports.sendPhoneOtp = catchAsyncErrors(async (req, res, next) => {
     const { phoneNumber } = req.body;
 
@@ -32,7 +34,6 @@ exports.sendPhoneOtp = catchAsyncErrors(async (req, res, next) => {
 
     let pending = await PendingRegistration.findOne({ phoneNumber });
 
-    // Prevent repeated OTP requests within 60 seconds
     if (
         pending &&
         Date.now() - pending.updatedAt.getTime() < 60000
@@ -42,9 +43,7 @@ exports.sendPhoneOtp = catchAsyncErrors(async (req, res, next) => {
         );
     }
 
-    // Generate a six-digit OTP
     const otp = crypto.randomInt(100000, 1000000).toString();
-
     const otpExpires = new Date(Date.now() + 5 * 60 * 1000);
 
     if (pending) {
@@ -80,7 +79,9 @@ exports.sendPhoneOtp = catchAsyncErrors(async (req, res, next) => {
 });
 
 
-// Verify Phone OTP
+// ==========================================
+// VERIFY PHONE OTP
+// ==========================================
 exports.verifyPhoneOtp = catchAsyncErrors(async (req, res, next) => {
     const { phoneNumber, otp } = req.body;
 
@@ -108,7 +109,9 @@ exports.verifyPhoneOtp = catchAsyncErrors(async (req, res, next) => {
     if (pending.otpExpires < Date.now()) {
         await PendingRegistration.deleteOne({ _id: pending._id });
 
-        return next(new ErrorHandler("OTP has expired. Request a new one", 400));
+        return next(
+            new ErrorHandler("OTP has expired. Request a new one", 400)
+        );
     }
 
     if (pending.attempts >= 5) {
@@ -126,17 +129,13 @@ exports.verifyPhoneOtp = catchAsyncErrors(async (req, res, next) => {
         return next(new ErrorHandler("Incorrect OTP", 400));
     }
 
-    // Allow registration for 10 minutes after verification
     const verifiedExpires = new Date(Date.now() + 10 * 60 * 1000);
 
     pending.isVerified = true;
-pending.verifiedExpires = verifiedExpires;
+    pending.verifiedExpires = verifiedExpires;
+    pending.otpExpires = verifiedExpires;
 
-// Keep the required otpHash field.
-// The record will expire after the verification window.
-pending.otpExpires = verifiedExpires;
-
-await pending.save();
+    await pending.save();
 
     res.status(200).json({
         success: true,
@@ -145,7 +144,9 @@ await pending.save();
 });
 
 
-// Register User - Only after phone verification
+// ==========================================
+// REGISTER USER
+// ==========================================
 exports.signup = catchAsyncErrors(async (req, res, next) => {
     const {
         name,
@@ -161,6 +162,10 @@ exports.signup = catchAsyncErrors(async (req, res, next) => {
 
     if (password !== passwordConfirm) {
         return next(new ErrorHandler("Passwords do not match", 400));
+    }
+
+    if (!/^[0-9]{10}$/.test(phoneNumber)) {
+        return next(new ErrorHandler("Enter a valid 10-digit phone number", 400));
     }
 
     const pending = await PendingRegistration.findOne({
@@ -204,7 +209,7 @@ exports.signup = catchAsyncErrors(async (req, res, next) => {
         };
     }
 
-    const user = await User.create({
+    await User.create({
         name,
         email: email.toLowerCase().trim(),
         password,
@@ -216,7 +221,6 @@ exports.signup = catchAsyncErrors(async (req, res, next) => {
 
     await PendingRegistration.deleteOne({ _id: pending._id });
 
-    // User must log in after registration
     res.status(201).json({
         success: true,
         message: "Registration successful. Please log in."
@@ -224,7 +228,9 @@ exports.signup = catchAsyncErrors(async (req, res, next) => {
 });
 
 
-// Login
+// ==========================================
+// LOGIN
+// ==========================================
 exports.login = catchAsyncErrors(async (req, res, next) => {
     const { email, password } = req.body;
 
@@ -254,34 +260,60 @@ exports.login = catchAsyncErrors(async (req, res, next) => {
 });
 
 
-// Protect Route
+// ==========================================
+// PROTECT ROUTE - AUTHENTICATION MIDDLEWARE
+// ==========================================
 exports.protect = catchAsyncErrors(async (req, res, next) => {
+    console.log("AUTH MIDDLEWARE STARTED");
+
     let token;
 
     if (
         req.headers.authorization &&
-        req.headers.authorization.startsWith("Bearer")
+        req.headers.authorization.startsWith("Bearer ")
     ) {
         token = req.headers.authorization.split(" ")[1];
+        console.log("AUTHORIZATION HEADER TOKEN FOUND");
     } else if (req.cookies && req.cookies.jwt) {
         token = req.cookies.jwt;
+        console.log("JWT COOKIE FOUND");
     }
 
     if (!token) {
+        console.log("AUTH FAILED: NO TOKEN");
+
         return next(
             new ErrorHandler("You are not logged in. Please log in to get access.", 401)
         );
     }
+
+    if (!process.env.JWT_SECRET) {
+        console.error("AUTH ERROR: JWT_SECRET IS NOT CONFIGURED");
+
+        return next(
+            new ErrorHandler("Authentication configuration error", 500)
+        );
+    }
+
+    console.log("VERIFYING JWT...");
 
     const decoded = await promisify(jwt.verify)(
         token,
         process.env.JWT_SECRET
     );
 
+    console.log("JWT VERIFIED");
+
+    console.log("LOOKING UP USER IN DATABASE...");
+
     const currentUser = await User.findById(decoded.id);
 
+    console.log("USER DATABASE LOOKUP FINISHED");
+
     if (!currentUser) {
-        return next(new ErrorHandler("User no longer exists. Please log in again.", 401));
+        return next(
+            new ErrorHandler("User no longer exists. Please log in again.", 401)
+        );
     }
 
     if (currentUser.changedPasswordAfter(decoded.iat)) {
@@ -291,13 +323,27 @@ exports.protect = catchAsyncErrors(async (req, res, next) => {
     }
 
     req.user = currentUser;
+
+    console.log("AUTHENTICATION SUCCESSFUL");
+
     next();
 });
 
 
-// Get Profile
+// ==========================================
+// GET USER PROFILE
+// ==========================================
 exports.getUserProfile = catchAsyncErrors(async (req, res, next) => {
-    const user = await User.findById(req.user.id);
+    console.log("GET USER PROFILE STARTED");
+
+    // protect middleware has already fetched the user.
+    const user = req.user;
+
+    if (!user) {
+        return next(new ErrorHandler("User not found", 404));
+    }
+
+    console.log("SENDING USER PROFILE RESPONSE");
 
     res.status(200).json({
         success: true,
@@ -306,11 +352,25 @@ exports.getUserProfile = catchAsyncErrors(async (req, res, next) => {
 });
 
 
-// Update Password
+// ==========================================
+// UPDATE PASSWORD
+// ==========================================
 exports.updatePassword = catchAsyncErrors(async (req, res, next) => {
     const { oldPassword, newPassword, newPasswordConfirm } = req.body;
 
+    if (!oldPassword || !newPassword || !newPasswordConfirm) {
+        return next(new ErrorHandler("Please provide all password fields", 400));
+    }
+
+    if (newPassword !== newPasswordConfirm) {
+        return next(new ErrorHandler("New passwords do not match", 400));
+    }
+
     const user = await User.findById(req.user.id).select("+password");
+
+    if (!user) {
+        return next(new ErrorHandler("User not found", 404));
+    }
 
     const isMatched = await user.correctPassword(oldPassword, user.password);
 
@@ -330,8 +390,9 @@ exports.updatePassword = catchAsyncErrors(async (req, res, next) => {
 });
 
 
-
-// Update Profile
+// ==========================================
+// UPDATE PROFILE
+// ==========================================
 exports.updateProfile = catchAsyncErrors(async (req, res, next) => {
     const newUserData = {};
 
@@ -346,7 +407,7 @@ exports.updateProfile = catchAsyncErrors(async (req, res, next) => {
     if (req.body.avatar && req.body.avatar !== "") {
         const user = await User.findById(req.user.id);
 
-        if (user.avatar?.public_id && user.avatar.public_id !== "default") {
+        if (user?.avatar?.public_id && user.avatar.public_id !== "default") {
             await cloudinary.uploader.destroy(user.avatar.public_id);
         }
 
@@ -371,6 +432,10 @@ exports.updateProfile = catchAsyncErrors(async (req, res, next) => {
         }
     );
 
+    if (!updatedUser) {
+        return next(new ErrorHandler("User not found", 404));
+    }
+
     res.status(200).json({
         success: true,
         user: updatedUser
@@ -378,12 +443,22 @@ exports.updateProfile = catchAsyncErrors(async (req, res, next) => {
 });
 
 
-// Forgot Password
+// ==========================================
+// FORGOT PASSWORD
+// ==========================================
 exports.forgotPassword = catchAsyncErrors(async (req, res, next) => {
-    const user = await User.findOne({ email: req.body.email });
+    const email = req.body.email?.toLowerCase().trim();
+
+    if (!email) {
+        return next(new ErrorHandler("Please enter your email address", 400));
+    }
+
+    const user = await User.findOne({ email });
 
     if (!user) {
-        return next(new ErrorHandler("There is no user with that email address", 404));
+        return next(
+            new ErrorHandler("There is no user with that email address", 404)
+        );
     }
 
     const resetToken = user.createPasswordResetToken();
@@ -412,7 +487,9 @@ exports.forgotPassword = catchAsyncErrors(async (req, res, next) => {
 });
 
 
-// Reset Password
+// ==========================================
+// RESET PASSWORD
+// ==========================================
 exports.resetPassword = catchAsyncErrors(async (req, res, next) => {
     const hashedToken = crypto
         .createHash("sha256")
@@ -428,6 +505,14 @@ exports.resetPassword = catchAsyncErrors(async (req, res, next) => {
         return next(new ErrorHandler("Token is invalid or has expired", 400));
     }
 
+    if (!req.body.password || !req.body.passwordConfirm) {
+        return next(new ErrorHandler("Please provide both password fields", 400));
+    }
+
+    if (req.body.password !== req.body.passwordConfirm) {
+        return next(new ErrorHandler("Passwords do not match", 400));
+    }
+
     user.password = req.body.password;
     user.passwordConfirm = req.body.passwordConfirm;
 
@@ -440,11 +525,15 @@ exports.resetPassword = catchAsyncErrors(async (req, res, next) => {
 });
 
 
-// Logout
+// ==========================================
+// LOGOUT
+// ==========================================
 exports.logout = catchAsyncErrors(async (req, res, next) => {
     res.cookie("jwt", null, {
         expires: new Date(Date.now()),
-        httpOnly: true
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: process.env.NODE_ENV === "production" ? "none" : "lax"
     });
 
     res.status(200).json({
